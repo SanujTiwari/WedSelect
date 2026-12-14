@@ -1,0 +1,138 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id                  String           @id @default(cuid())
+  email               String           @unique
+  name                String
+  studioName          String?
+  passwordHash        String
+  role                String           @default("PHOTOGRAPHER") // PHOTOGRAPHER | SUPER_ADMIN
+  plan                String           @default("FREE_TRIAL")   // FREE_TRIAL | PRO | STUDIO | UNLIMITED
+  customPhotoLimit    Int?
+  isActive            Boolean          @default(true)
+  resetTokenHash      String?
+  resetTokenExpiresAt DateTime?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  projects            WeddingProject[]
+  photos              Photo[]
+  activities          ActivityLog[]
+  downloadJobs        DownloadJob[]
+}
+
+model WeddingProject {
+  id                   String        @id @default(cuid())
+  photographerId       String
+  photographer         User          @relation(fields: [photographerId], references: [id], onDelete: Cascade)
+  brideName            String
+  groomName            String
+  weddingDate          String
+  eventName            String
+  clientId             String        @unique
+  gallerySlug          String        @unique
+  clientPasswordHash   String
+  contactEmail         String?
+  contactPhone         String?
+  description          String?
+  status               String        @default("ACTIVE") // ACTIVE | INACTIVE
+  selectionDeadline    DateTime?
+  lastClientActivityAt DateTime?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  photos               Photo[]
+  uploadBatches        UploadBatch[]
+  activities           ActivityLog[]
+  downloadJobs         DownloadJob[]
+
+  @@index([photographerId])
+}
+
+model Photo {
+  id               String         @id @default(cuid())
+  projectId        String
+  project          WeddingProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  photographerId   String
+  photographer     User           @relation(fields: [photographerId], references: [id], onDelete: Cascade)
+  photoNumber      Int
+  originalFilename String
+  mimeType         String
+  fileSize         Int
+  sha256           String
+  width            Int
+  height           Int
+  originalPath     String
+  previewPath      String
+  thumbPath        String
+  isSelected       Boolean        @default(false)
+  selectedAt       DateTime?
+  uploadBatchId    String?
+  uploadBatch      UploadBatch?   @relation(fields: [uploadBatchId], references: [id], onDelete: SetNull)
+  createdAt        DateTime       @default(now())
+
+  @@unique([projectId, sha256])
+  @@index([projectId, photoNumber])
+  @@index([projectId, isSelected])
+  @@index([photographerId])
+}
+
+model UploadBatch {
+  id             String         @id @default(cuid())
+  projectId      String
+  project        WeddingProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  photographerId String
+  totalFiles     Int
+  uploadedCount  Int            @default(0)
+  duplicateCount Int            @default(0)
+  failedCount    Int            @default(0)
+  status         String         @default("IN_PROGRESS") // IN_PROGRESS | COMPLETED | CANCELLED | PARTIAL
+  createdAt      DateTime       @default(now())
+  completedAt    DateTime?
+
+  photos         Photo[]
+
+  @@index([projectId, createdAt])
+}
+
+model ActivityLog {
+  id             String          @id @default(cuid())
+  photographerId String
+  photographer   User            @relation(fields: [photographerId], references: [id], onDelete: Cascade)
+  projectId      String?
+  project        WeddingProject? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  actorType      String          // PHOTOGRAPHER | CLIENT | SYSTEM | SUPER_ADMIN
+  action         String
+  details        String
+  createdAt      DateTime        @default(now())
+
+  @@index([photographerId, createdAt])
+  @@index([projectId, createdAt])
+}
+
+model DownloadJob {
+  id             String         @id @default(cuid())
+  projectId      String
+  project        WeddingProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  photographerId String
+  photographer   User           @relation(fields: [photographerId], references: [id], onDelete: Cascade)
+  type           String         @default("SELECTED_ZIP") // SELECTED_ZIP | ALL_ZIP
+  status         String         @default("PENDING")      // PENDING | PROCESSING | COMPLETED | FAILED
+  totalFiles     Int            @default(0)
+  processedFiles Int            @default(0)
+  zipPath        String?
+  zipSize        Int?
+  error          String?
+  expiresAt      DateTime?
+  createdAt      DateTime       @default(now())
+  completedAt    DateTime?
+
+  @@index([projectId, createdAt])
+}
