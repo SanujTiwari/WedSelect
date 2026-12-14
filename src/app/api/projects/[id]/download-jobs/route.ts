@@ -51,7 +51,7 @@ async function runZipJobInBackground(jobId: string, projectId: string, type: str
     const zipAbs = resolveStoragePath(zipRel);
     await ensureDir(path.dirname(zipAbs));
 
-    await new Promise<void>((resolve, reject) => {
+    await new Promise<void>(async (resolve, reject) => {
       const output = fs.createWriteStream(zipAbs);
       const archive = new ZipArchive({ zlib: { level: 5 } });
 
@@ -66,9 +66,6 @@ async function runZipJobInBackground(jobId: string, projectId: string, type: str
 
       for (const photo of photos) {
         try {
-          const absPhoto = resolveStoragePath(photo.originalPath);
-          if (!fs.existsSync(absPhoto)) continue;
-
           const base = path.basename(photo.originalFilename);
           let entryName = `${String(photo.photoNumber).padStart(4, "0")}_${base}`;
           if (usedNames.has(entryName)) {
@@ -78,8 +75,21 @@ async function runZipJobInBackground(jobId: string, projectId: string, type: str
           }
           usedNames.add(entryName);
 
-          archive.file(absPhoto, { name: entryName });
-          processed += 1;
+          if (
+            photo.originalPath.startsWith("http://") ||
+            photo.originalPath.startsWith("https://")
+          ) {
+            const imgRes = await fetch(photo.originalPath);
+            if (!imgRes.ok) continue;
+            const buf = Buffer.from(await imgRes.arrayBuffer());
+            archive.append(buf, { name: entryName });
+            processed += 1;
+          } else {
+            const absPhoto = resolveStoragePath(photo.originalPath);
+            if (!fs.existsSync(absPhoto)) continue;
+            archive.file(absPhoto, { name: entryName });
+            processed += 1;
+          }
         } catch {
           // Skip unreadable file
         }

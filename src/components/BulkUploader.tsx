@@ -105,6 +105,31 @@ export default function BulkUploader({
       // Non-fatal
     }
 
+    let signInfo: {
+      mode: "cloudinary" | "local";
+      cloudName?: string;
+      apiKey?: string;
+      folder?: string;
+      timestamp?: number;
+      signature?: string;
+    } = { mode: "local" };
+
+    try {
+      const signRes = await fetch(`/api/projects/${projectId}/upload-sign`, {
+        method: "POST",
+      });
+      if (signRes.ok) {
+        signInfo = await signRes.json();
+      } else if (signRes.status === 403) {
+        const errJson = await signRes.json().catch(() => ({}));
+        setLimitError(errJson.error || "Upload limit reached");
+        setIsUploading(false);
+        return;
+      }
+    } catch {
+      // fallback to local
+    }
+
     let cursor = 0;
     let limitHit = false;
 
@@ -114,8 +139,16 @@ export default function BulkUploader({
       );
     };
 
+    const computeBrowserSha256 = async (file: File): Promise<string> => {
+      const buf = await file.arrayBuffer();
+      const digest = await crypto.subtle.digest("SHA-256", buf);
+      return Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
+    };
+
     const uploadOne = (item: QueueItem) =>
-      new Promise<void>((resolve) => {
+      new Promise<void>(async (resolve) => {
         if (cancelFlagRef.current || limitHit) {
           updateItem(item.id, { status: "cancelled" });
           resolve();
@@ -123,6 +156,118 @@ export default function BulkUploader({
         }
 
         updateItem(item.id, { status: "uploading", progress: 5 });
+
+        if (signInfo.mode === "cloudinary" && signInfo.cloudName) {
+          try {
+            const sha256 = await computeBrowserSha256(item.file);
+            const cloudFd = new FormData();
+            cloudFd.append("file", item.file);
+            cloudFd.append("api_key", signInfo.apiKey || "");
+            cloudFd.append("timestamp", String(signInfo.timestamp || 0));
+            cloudFd.append("folder", signInfo.folder || "");
+            cloudFd.append("signature", signInfo.signature || "");
+
+            const cloudData = await new Promise<{
+              secure_url?: string;
+              width?: number;
+              height?: number;
+              error?: { message?: string };
+            }>((resCloud, rejCloud) => {
+              const xhr = new XMLHttpRequest();
+              activeControllersRef.current.add(xhr);
+              xhr.upload.onprogress = (ev) => {
+                if (ev.lengthComputable) {
+                  const pct = Math.min(
+                    90,
+                    Math.round((ev.loaded / ev.total) * 90)
+                  );
+                  updateItem(item.id, { progress: pct });
+                }
+              };
+              xhr.onload = () => {
+                activeControllersRef.current.delete(xhr);
+                try {
+                  resCloud(JSON.parse(xhr.responseText || "{}"));
+                } catch {
+                  rejCloud(new Error("Invalid Cloudinary response"));
+                }
+              };
+              xhr.onerror = () => {
+                activeControllersRef.current.delete(xhr);
+                rejCloud(new Error("Network error uploading to Cloudinary"));
+              };
+              xhr.onabort = () => {
+                activeControllersRef.current.delete(xhr);
+                rejCloud(new Error("Cancelled"));
+              };
+              xhr.open(
+                "POST",
+                `https://api.cloudinary.com/v1_1/${signInfo.cloudName}/image/upload`
+              );
+              xhr.send(cloudFd);
+            });
+
+            if (!cloudData.secure_url) {
+              updateItem(item.id, {
+                status: "failed",
+                progress: 0,
+                message:
+                  cloudData.error?.message || "Cloudinary upload rejected",
+              });
+              resolve();
+              return;
+            }
+
+            const regRes = await fetch(
+              `/api/projects/${projectId}/photos/register`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  secureUrl: cloudData.secure_url,
+                  originalFilename: item.filename,
+                  mimeType: item.file.type || "image/jpeg",
+                  fileSize: item.size,
+                  sha256,
+                  width: cloudData.width ?? 0,
+                  height: cloudData.height ?? 0,
+                  batchId,
+                  eventId: selectedEventId || null,
+                }),
+              }
+            );
+            const regJson = await regRes.json();
+            if (regRes.ok) {
+              updateItem(item.id, {
+                status:
+                  regJson.status === "duplicate" ? "duplicate" : "uploaded",
+                progress: 100,
+                message: regJson.message,
+              });
+            } else {
+              if (regJson.code === "LIMIT_REACHED") {
+                limitHit = true;
+                setLimitError(regJson.error);
+              }
+              updateItem(item.id, {
+                status: "failed",
+                progress: 0,
+                message: regJson.error || "Failed to save photo",
+              });
+            }
+          } catch (err) {
+            updateItem(item.id, {
+              status:
+                err instanceof Error && err.message === "Cancelled"
+                  ? "cancelled"
+                  : "failed",
+              progress: 0,
+              message: err instanceof Error ? err.message : "Upload failed",
+            });
+          }
+          resolve();
+          return;
+        }
 
         const xhr = new XMLHttpRequest();
         activeControllersRef.current.add(xhr);

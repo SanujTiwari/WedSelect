@@ -2,6 +2,11 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
+import {
+  deleteFromCloudinary,
+  isCloudinaryConfigured,
+  uploadBufferToCloudinary,
+} from "./cloudinary";
 
 export const STORAGE_ROOT = path.resolve(process.cwd(), "storage");
 export const MAX_PHOTO_BYTES = 50 * 1024 * 1024; // 50 MB per original photo
@@ -100,6 +105,8 @@ export async function processAndStorePhoto(params: {
   projectId: string;
   buffer: Buffer;
   ext: string;
+  filename?: string;
+  mimeType?: string;
 }): Promise<{
   width: number;
   height: number;
@@ -107,6 +114,22 @@ export async function processAndStorePhoto(params: {
   previewPath: string;
   thumbPath: string;
 }> {
+  if (isCloudinaryConfigured()) {
+    const uploaded = await uploadBufferToCloudinary({
+      buffer: params.buffer,
+      filename: params.filename || `photo${params.ext}`,
+      mimeType: params.mimeType || "image/jpeg",
+      folder: `wedselect/${params.photographerId}/${params.projectId}`,
+    });
+    return {
+      width: uploaded.width,
+      height: uploaded.height,
+      originalPath: uploaded.secureUrl,
+      previewPath: uploaded.previewUrl,
+      thumbPath: uploaded.thumbUrl,
+    };
+  }
+
   const fileId = crypto.randomUUID();
 
   const origRel = path.join(
@@ -172,6 +195,10 @@ export async function processAndStorePhoto(params: {
 
 export async function safeDeleteFile(relativePath: string | null | undefined): Promise<void> {
   if (!relativePath) return;
+  if (relativePath.startsWith("http://") || relativePath.startsWith("https://")) {
+    await deleteFromCloudinary(relativePath);
+    return;
+  }
   try {
     const abs = resolveStoragePath(relativePath);
     await fs.unlink(abs);

@@ -119,6 +119,8 @@ export async function POST(
       projectId: project.id,
       buffer,
       ext: validation.ext,
+      filename: file.name,
+      mimeType: validation.detectedMime,
     });
 
     // Assign sequential photoNumber and insert atomically

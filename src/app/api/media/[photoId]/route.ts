@@ -84,6 +84,25 @@ export async function GET(
       ? photo.previewPath
       : photo.thumbPath;
 
+  if (relPath.startsWith("http://") || relPath.startsWith("https://")) {
+    let targetUrl = relPath;
+    if (download && targetUrl.includes("/image/upload/")) {
+      targetUrl = targetUrl.replace(
+        "/image/upload/",
+        "/image/upload/fl_attachment/"
+      );
+    }
+    return NextResponse.redirect(targetUrl, {
+      status: 302,
+      headers: {
+        "Cache-Control":
+          variant === "original"
+            ? "private, no-store"
+            : "private, max-age=3600",
+      },
+    });
+  }
+
   let absPath: string;
   try {
     absPath = resolveStoragePath(relPath);
