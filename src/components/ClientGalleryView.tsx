@@ -21,6 +21,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
+import InstallAppButton from "@/components/InstallAppButton";
 
 interface GalleryPhoto {
   id: string;
@@ -496,6 +497,9 @@ export default function ClientGalleryView({
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
+              <div className="hidden sm:block">
+                <InstallAppButton variant="header" />
+              </div>
               <motion.button
                 key={cartBounceKey}
                 initial={prefersReducedMotion ? false : { scale: 0.92 }}
