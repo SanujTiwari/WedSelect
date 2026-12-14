@@ -199,3 +199,16 @@ model PlatformAnnouncement {
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
 }
+
+model DevicePushToken {
+  id         String   @id @default(cuid())
+  actorType  String   // PHOTOGRAPHER | CLIENT
+  actorId    String   // userId or projectId
+  platform   String   // android | ios
+  expoToken  String   @unique
+  enabled    Boolean  @default(true)
+  updatedAt  DateTime @updatedAt
+  createdAt  DateTime @default(now())
+
+  @@index([actorType, actorId])
+}

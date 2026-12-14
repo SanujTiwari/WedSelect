@@ -64,6 +64,7 @@ export async function POST(req: NextRequest) {
     await setUserSessionCookie(token);
 
     return NextResponse.json({
+      token,
       user: {
         id: user.id,
         email: user.email,

@@ -84,6 +84,7 @@ export async function POST(req: NextRequest) {
     await setClientSessionCookie(token);
 
     return NextResponse.json({
+      token,
       gallerySlug: project.gallerySlug,
       projectId: project.id,
       clientId: project.clientId,

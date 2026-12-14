@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 
 const USER_COOKIE = "ws_user_session";
 const CLIENT_COOKIE = "ws_client_session";
@@ -152,9 +152,23 @@ export async function clearUserSessionCookie(): Promise<void> {
   store.delete(USER_COOKIE);
 }
 
+async function getBearerToken(): Promise<string | undefined> {
+  try {
+    const hdrs = await headers();
+    const auth = hdrs.get("authorization") || hdrs.get("Authorization");
+    if (auth && auth.startsWith("Bearer ")) {
+      return auth.slice(7).trim();
+    }
+  } catch {
+    // Ignore outside request context
+  }
+  return undefined;
+}
+
 export async function getUserSession(): Promise<UserSessionPayload | null> {
+  const bearer = await getBearerToken();
   const store = await cookies();
-  const token = store.get(USER_COOKIE)?.value;
+  const token = bearer || store.get(USER_COOKIE)?.value;
   const parsed = verifyToken<UserSessionPayload>(token);
   if (!parsed || parsed.kind !== "USER") return null;
   return parsed;
@@ -177,8 +191,9 @@ export async function clearClientSessionCookie(): Promise<void> {
 }
 
 export async function getClientSession(): Promise<ClientSessionPayload | null> {
+  const bearer = await getBearerToken();
   const store = await cookies();
-  const token = store.get(CLIENT_COOKIE)?.value;
+  const token = bearer || store.get(CLIENT_COOKIE)?.value;
   const parsed = verifyToken<ClientSessionPayload>(token);
   if (!parsed || parsed.kind !== "CLIENT") return null;
   return parsed;
