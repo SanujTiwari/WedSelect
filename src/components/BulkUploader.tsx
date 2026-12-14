@@ -26,6 +26,7 @@ interface BulkUploaderProps {
   currentCount: number;
   maxLimit: number | null;
   planName: string;
+  events?: Array<{ id: string; name: string }>;
   onUploadComplete: () => void;
 }
 
@@ -37,6 +38,7 @@ export default function BulkUploader({
   currentCount,
   maxLimit,
   planName,
+  events = [],
   onUploadComplete,
 }: BulkUploaderProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -49,6 +51,7 @@ export default function BulkUploader({
   const [isUploading, setIsUploading] = useState(false);
   const [limitError, setLimitError] = useState<string | null>(null);
   const [showFileList, setShowFileList] = useState(false);
+  const [selectedEventId, setSelectedEventId] = useState("");
 
   const remainingCapacity =
     maxLimit !== null ? Math.max(0, maxLimit - currentCount) : null;
@@ -192,6 +195,7 @@ export default function BulkUploader({
         const formData = new FormData();
         formData.append("file", item.file);
         if (batchId) formData.append("batchId", batchId);
+        if (selectedEventId) formData.append("eventId", selectedEventId);
 
         xhr.open("POST", `/api/projects/${projectId}/photos`);
         xhr.send(formData);
@@ -274,23 +278,39 @@ export default function BulkUploader({
         <div>
           <h2 className="text-lg font-bold text-white">Bulk Photo Upload</h2>
           <p className="text-xs text-zinc-400">
-            JPG, JPEG, PNG &amp; WebP · Originals preserved · Auto WebP previews
+            Supports JPG, PNG &amp; WebP · Original photos stay safe and unchanged
           </p>
         </div>
 
-        {maxLimit !== null && (
-          <div className="rounded-xl border border-white/10 bg-black/40 px-3 py-1.5 text-xs">
-            <span className="text-zinc-400">{planName}: </span>
-            <span
-              className={`font-semibold ${
-                isAtLimit ? "text-red-400" : "text-orange-400"
-              }`}
+        <div className="flex flex-wrap items-center gap-2">
+          {events.length > 0 && (
+            <select
+              value={selectedEventId}
+              onChange={(e) => setSelectedEventId(e.target.value)}
+              className="rounded-xl border border-white/15 bg-black/50 px-3 py-1.5 text-xs text-white outline-none focus:border-orange-500"
             >
-              {currentCount} / {maxLimit}
-            </span>
-            <span className="text-zinc-500"> ({remainingCapacity} left)</span>
-          </div>
-        )}
+              <option value="">All / Unassigned Event</option>
+              {events.map((ev) => (
+                <option key={ev.id} value={ev.id}>
+                  Event: {ev.name}
+                </option>
+              ))}
+            </select>
+          )}
+          {maxLimit !== null && (
+            <div className="rounded-xl border border-white/10 bg-black/40 px-3 py-1.5 text-xs">
+              <span className="text-zinc-400">{planName}: </span>
+              <span
+                className={`font-semibold ${
+                  isAtLimit ? "text-red-400" : "text-orange-400"
+                }`}
+              >
+                {currentCount} / {maxLimit}
+              </span>
+              <span className="text-zinc-500"> ({remainingCapacity} left)</span>
+            </div>
+          )}
+        </div>
       </div>
 
       {limitError && (
@@ -328,7 +348,7 @@ export default function BulkUploader({
             : "Drag & drop 500–2,000+ wedding photos here"}
         </p>
         <p className="mt-0.5 text-xs text-zinc-400">
-          Streams 4 files concurrently without loading originals into memory
+          Upload hundreds of photos together — no need to resize them first
         </p>
 
         <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">

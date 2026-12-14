@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
+  Bell,
   Camera,
   Check,
   Clock,
@@ -16,10 +17,12 @@ import {
   Loader2,
   LogOut,
   Plus,
+  Settings,
   ShieldCheck,
   Users,
   X,
 } from "lucide-react";
+import ThemeToggle from "@/components/ThemeToggle";
 
 interface ProjectItem {
   id: string;
@@ -72,8 +75,18 @@ interface UserProfile {
   id: string;
   name: string;
   studioName: string | null;
+  phone: string | null;
   email: string;
   role: string;
+}
+
+interface NotificationItem {
+  id: string;
+  type: string;
+  title: string;
+  message: string;
+  isRead: boolean;
+  createdAt: string;
 }
 
 export default function AdminDashboardPage() {
@@ -81,6 +94,11 @@ export default function AdminDashboardPage() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [activeNav, setActiveNav] = useState<"overview" | "notifications" | "settings">("overview");
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [profileForm, setProfileForm] = useState({ name: "", studioName: "", phone: "" });
+  const [profileSaved, setProfileSaved] = useState<string | null>(null);
 
   const [showCreate, setShowCreate] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -111,9 +129,10 @@ export default function AdminDashboardPage() {
 
   const loadDashboard = useCallback(async () => {
     try {
-      const [meRes, projRes] = await Promise.all([
+      const [meRes, projRes, notifRes] = await Promise.all([
         fetch("/api/auth/me"),
         fetch("/api/projects"),
+        fetch("/api/notifications"),
       ]);
       if (meRes.status === 401 || projRes.status === 401) {
         router.push("/login");
@@ -122,7 +141,19 @@ export default function AdminDashboardPage() {
       const meJson = await meRes.json();
       const projJson = await projRes.json();
       setUser(meJson.user);
+      if (meJson.user) {
+        setProfileForm({
+          name: meJson.user.name || "",
+          studioName: meJson.user.studioName || "",
+          phone: meJson.user.phone || "",
+        });
+      }
       setData(projJson);
+      if (notifRes.ok) {
+        const nj = await notifRes.json();
+        setNotifications(nj.notifications || []);
+        setUnreadCount(nj.unreadCount || 0);
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -133,6 +164,29 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     void loadDashboard();
   }, [loadDashboard]);
+
+  async function handleSaveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    setProfileSaved(null);
+    const res = await fetch("/api/auth/me", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(profileForm),
+    });
+    if (res.ok) {
+      setProfileSaved("Studio profile updated.");
+      await loadDashboard();
+    }
+  }
+
+  async function handleMarkAllRead() {
+    await fetch("/api/notifications", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ markAllRead: true }),
+    });
+    await loadDashboard();
+  }
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -243,6 +297,26 @@ export default function AdminDashboardPage() {
           </div>
 
           <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <button
+              onClick={() => setActiveNav("notifications")}
+              className="relative hidden rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-300 hover:bg-white/10 sm:inline-flex"
+              title="Notifications"
+            >
+              <Bell className="h-4 w-4" />
+              {unreadCount > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-orange-600 text-[10px] font-bold text-white">
+                  {unreadCount}
+                </span>
+              )}
+            </button>
+            <button
+              onClick={() => setActiveNav(activeNav === "settings" ? "overview" : "settings")}
+              className="hidden rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-300 hover:bg-white/10 sm:inline-flex"
+              title="Studio Settings"
+            >
+              <Settings className="h-4 w-4" />
+            </button>
             {user?.role === "SUPER_ADMIN" && (
               <Link
                 href="/super-admin"
@@ -273,6 +347,139 @@ export default function AdminDashboardPage() {
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+        {/* Desktop Navigation Pills */}
+        <div className="mb-6 hidden items-center gap-2 sm:flex">
+          <button
+            onClick={() => setActiveNav("overview")}
+            className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+              activeNav === "overview"
+                ? "bg-orange-600 text-white"
+                : "border border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10"
+            }`}
+          >
+            Overview &amp; Projects
+          </button>
+          <button
+            onClick={() => setActiveNav("notifications")}
+            className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+              activeNav === "notifications"
+                ? "bg-orange-600 text-white"
+                : "border border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10"
+            }`}
+          >
+            Notifications {unreadCount > 0 ? `(${unreadCount})` : ""}
+          </button>
+          <button
+            onClick={() => setActiveNav("settings")}
+            className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+              activeNav === "settings"
+                ? "bg-orange-600 text-white"
+                : "border border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10"
+            }`}
+          >
+            Studio Settings
+          </button>
+        </div>
+
+        {activeNav === "notifications" && (
+          <div className="app-card-plain mb-6 rounded-3xl p-5">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <h2 className="text-lg font-bold text-white">Notifications</h2>
+              {unreadCount > 0 && (
+                <button
+                  onClick={handleMarkAllRead}
+                  className="rounded-full bg-orange-600 px-3 py-1 text-xs font-semibold text-white"
+                >
+                  Mark All Read
+                </button>
+              )}
+            </div>
+            {notifications.length === 0 ? (
+              <p className="py-8 text-center text-xs text-zinc-500">
+                No notifications yet.
+              </p>
+            ) : (
+              <ul className="divide-y divide-white/5">
+                {notifications.map((n) => (
+                  <li key={n.id} className="py-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-white">
+                        {!n.isRead && (
+                          <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-orange-500" />
+                        )}
+                        {n.title}
+                      </p>
+                      <span className="text-[11px] text-zinc-500">
+                        {new Date(n.createdAt).toLocaleString()}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-zinc-400">{n.message}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+
+        {activeNav === "settings" && (
+          <div className="app-card mb-6 max-w-xl rounded-3xl p-6">
+            <h2 className="text-lg font-bold text-white">Studio Profile Settings</h2>
+            {profileSaved && (
+              <div className="mt-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+                {profileSaved}
+              </div>
+            )}
+            <form onSubmit={handleSaveProfile} className="mt-4 space-y-3.5">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-300">
+                  Full Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={profileForm.name}
+                  onChange={(e) =>
+                    setProfileForm({ ...profileForm, name: e.target.value })
+                  }
+                  className="w-full rounded-2xl border border-white/10 bg-black/40 px-4 py-2.5 text-sm text-white outline-none focus:border-orange-500"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-300">
+                  Studio Name
+                </label>
+                <input
+                  type="text"
+                  value={profileForm.studioName}
+                  onChange={(e) =>
+                    setProfileForm({ ...profileForm, studioName: e.target.value })
+                  }
+                  className="w-full rounded-2xl border border-white/10 bg-black/40 px-4 py-2.5 text-sm text-white outline-none focus:border-orange-500"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-300">
+                  Phone Number
+                </label>
+                <input
+                  type="text"
+                  value={profileForm.phone}
+                  onChange={(e) =>
+                    setProfileForm({ ...profileForm, phone: e.target.value })
+                  }
+                  className="w-full rounded-2xl border border-white/10 bg-black/40 px-4 py-2.5 text-sm text-white outline-none focus:border-orange-500"
+                />
+              </div>
+              <button
+                type="submit"
+                className="rounded-full bg-gradient-to-r from-orange-500 to-orange-600 px-5 py-2.5 text-xs font-semibold text-white"
+              >
+                Save Studio Profile
+              </button>
+            </form>
+          </div>
+        )}
+
         {/* Bento KPI Grid (inspired by mobile dark app UI) */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 sm:gap-4">
           <div className="app-card rounded-3xl p-4 sm:p-5">

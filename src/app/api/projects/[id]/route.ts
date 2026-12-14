@@ -15,6 +15,12 @@ const updateProjectSchema = z.object({
   description: z.string().trim().max(1000).optional().nullable(),
   status: z.enum(["ACTIVE", "INACTIVE"]).optional(),
   selectionDeadline: z.string().optional().nullable(),
+  maxSelections: z.number().int().min(1).max(100000).nullable().optional(),
+  minSelections: z.number().int().min(0).max(100000).nullable().optional(),
+  allowUnselect: z.boolean().optional(),
+  allowClientDownload: z.boolean().optional(),
+  isLocked: z.boolean().optional(),
+  reopenSelection: z.boolean().optional(),
   resetClientPassword: z.boolean().optional(),
   newClientPassword: z.string().min(4).max(64).optional(),
 });
@@ -65,7 +71,7 @@ export async function GET(
     }
   }
 
-  const [totalPhotos, selectedPhotos, filteredTotal, photos, uploadBatches, activities, downloadJobs] =
+  const [totalPhotos, selectedPhotos, filteredTotal, photos, uploadBatches, activities, downloadJobs, events, storageAgg] =
     await Promise.all([
       prisma.photo.count({ where: { projectId: project.id } }),
       prisma.photo.count({ where: { projectId: project.id, isSelected: true } }),
@@ -84,6 +90,7 @@ export async function GET(
           height: true,
           isSelected: true,
           selectedAt: true,
+          eventId: true,
           createdAt: true,
         },
       }),
@@ -102,6 +109,15 @@ export async function GET(
         orderBy: { createdAt: "desc" },
         take: 10,
       }),
+      prisma.weddingEvent.findMany({
+        where: { projectId: project.id },
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        include: { _count: { select: { photos: true } } },
+      }),
+      prisma.photo.aggregate({
+        where: { projectId: project.id },
+        _sum: { fileSize: true },
+      }),
     ]);
 
   return NextResponse.json({
@@ -118,6 +134,13 @@ export async function GET(
       description: project.description,
       status: project.status,
       selectionDeadline: project.selectionDeadline,
+      maxSelections: project.maxSelections,
+      minSelections: project.minSelections,
+      allowUnselect: project.allowUnselect,
+      allowClientDownload: project.allowClientDownload,
+      isLocked: project.isLocked,
+      submittedAt: project.submittedAt,
+      submittedCount: project.submittedCount,
       lastClientActivityAt: project.lastClientActivityAt,
       createdAt: project.createdAt,
     },
@@ -129,6 +152,7 @@ export async function GET(
         totalPhotos > 0 ? Math.round((selectedPhotos / totalPhotos) * 100) : 0,
       maxPhotosPerProject,
       planName: planInfo.name,
+      storageUsedBytes: storageAgg._sum.fileSize ?? 0,
     },
     pagination: {
       page,
@@ -137,6 +161,7 @@ export async function GET(
       totalPages: Math.max(1, Math.ceil(filteredTotal / limit)),
     },
     photos,
+    events,
     uploadBatches,
     activities,
     downloadJobs,
@@ -185,6 +210,18 @@ export async function PATCH(
       updateData.selectionDeadline = d.selectionDeadline
         ? new Date(d.selectionDeadline)
         : null;
+    }
+    if (d.maxSelections !== undefined) updateData.maxSelections = d.maxSelections;
+    if (d.minSelections !== undefined) updateData.minSelections = d.minSelections;
+    if (d.allowUnselect !== undefined) updateData.allowUnselect = d.allowUnselect;
+    if (d.allowClientDownload !== undefined) {
+      updateData.allowClientDownload = d.allowClientDownload;
+    }
+    if (d.isLocked !== undefined) updateData.isLocked = d.isLocked;
+    if (d.reopenSelection) {
+      updateData.isLocked = false;
+      updateData.submittedAt = null;
+      updateData.submittedCount = null;
     }
 
     let generatedPassword: string | undefined;

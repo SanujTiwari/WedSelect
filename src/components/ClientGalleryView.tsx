@@ -2,16 +2,21 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Grid,
   Heart,
   Loader2,
+  Lock,
   LogOut,
   Search,
+  ShoppingBag,
   Sparkles,
+  Trash2,
   X,
   ZoomIn,
   ZoomOut,
@@ -25,6 +30,20 @@ interface GalleryPhoto {
   height: number;
   isSelected: boolean;
   selectedAt: string | null;
+  eventId?: string | null;
+}
+
+interface CartItem {
+  id: string;
+  photoNumber: number;
+  originalFilename: string;
+  selectedAt: string | null;
+}
+
+interface WeddingEventItem {
+  id: string;
+  name: string;
+  _count: { photos: number };
 }
 
 interface GalleryProject {
@@ -38,6 +57,13 @@ interface GalleryProject {
   description: string | null;
   selectionDeadline: string | null;
   deadlinePassed: boolean;
+  maxSelections: number | null;
+  minSelections: number | null;
+  allowUnselect: boolean;
+  allowClientDownload: boolean;
+  isLocked: boolean;
+  submittedAt: string | null;
+  submittedCount: number | null;
   studioName: string;
 }
 
@@ -48,6 +74,8 @@ interface GalleryResponse {
     selectedCount: number;
     remainingCount: number;
   };
+  events: WeddingEventItem[];
+  cartItems: CartItem[];
   pagination: {
     page: number;
     limit: number;
@@ -64,6 +92,8 @@ export default function ClientGalleryView({
   expectedSlug: string;
 }) {
   const router = useRouter();
+  const prefersReducedMotion = useReducedMotion();
+
   const [authRequired, setAuthRequired] = useState(false);
   const [clientIdInput, setClientIdInput] = useState("");
   const [passwordInput, setPasswordInput] = useState("");
@@ -76,8 +106,11 @@ export default function ClientGalleryView({
     selectedCount: 0,
     remainingCount: 0,
   });
+  const [events, setEvents] = useState<WeddingEventItem[]>([]);
+  const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [photos, setPhotos] = useState<GalleryPhoto[]>([]);
   const [tab, setTab] = useState<"all" | "selected">("all");
+  const [selectedEventId, setSelectedEventId] = useState<string>("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
@@ -86,11 +119,22 @@ export default function ClientGalleryView({
 
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const [zoomed, setZoomed] = useState(false);
-  const [showSummary, setShowSummary] = useState(false);
+  const [showCart, setShowCart] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [cartBounceKey, setCartBounceKey] = useState(0);
 
   const sentinelRef = useRef<HTMLDivElement>(null);
   const touchStartX = useRef<number | null>(null);
+
+  function showToastMessage(msg: string) {
+    setToast(msg);
+    setTimeout(() => {
+      setToast((prev) => (prev === msg ? null : prev));
+    }, 2200);
+  }
 
   const fetchGallery = useCallback(
     async (targetPage: number, append: boolean) => {
@@ -101,6 +145,7 @@ export default function ClientGalleryView({
         const qs = new URLSearchParams({
           tab,
           search,
+          eventId: selectedEventId,
           page: String(targetPage),
           limit: "60",
         });
@@ -117,6 +162,8 @@ export default function ClientGalleryView({
         setAuthRequired(false);
         setProject(json.project);
         setCounts(json.counts);
+        setEvents(json.events || []);
+        setCartItems(json.cartItems || []);
         setHasMore(json.pagination.hasMore);
         setPage(targetPage);
         setPhotos((prev) => (append ? [...prev, ...json.photos] : json.photos));
@@ -127,7 +174,7 @@ export default function ClientGalleryView({
         setLoadingMore(false);
       }
     },
-    [tab, search, expectedSlug]
+    [tab, search, selectedEventId, expectedSlug]
   );
 
   useEffect(() => {
@@ -206,10 +253,17 @@ export default function ClientGalleryView({
     router.refresh();
   }
 
-  async function toggleSelect(photo: GalleryPhoto) {
+  async function toggleSelect(photo: {
+    id: string;
+    photoNumber: number;
+    originalFilename: string;
+    isSelected?: boolean;
+  }) {
     setActionError(null);
-    const optimisticNext = !photo.isSelected;
+    const currentlySelected = photo.isSelected ?? true;
+    const optimisticNext = !currentlySelected;
 
+    // Optimistic update
     setPhotos((prev) => {
       const updated = prev.map((p) =>
         p.id === photo.id ? { ...p, isSelected: optimisticNext } : p
@@ -220,6 +274,22 @@ export default function ClientGalleryView({
       return updated;
     });
 
+    setCartItems((prev) => {
+      if (optimisticNext) {
+        if (prev.some((c) => c.id === photo.id)) return prev;
+        return [
+          ...prev,
+          {
+            id: photo.id,
+            photoNumber: photo.photoNumber,
+            originalFilename: photo.originalFilename,
+            selectedAt: new Date().toISOString(),
+          },
+        ].sort((a, b) => a.photoNumber - b.photoNumber);
+      }
+      return prev.filter((c) => c.id !== photo.id);
+    });
+
     setCounts((c) => ({
       ...c,
       selectedCount: Math.max(0, c.selectedCount + (optimisticNext ? 1 : -1)),
@@ -228,6 +298,7 @@ export default function ClientGalleryView({
         c.remainingCount + (optimisticNext ? -1 : 1)
       ),
     }));
+    setCartBounceKey((k) => k + 1);
 
     try {
       const res = await fetch("/api/gallery/select", {
@@ -249,9 +320,50 @@ export default function ClientGalleryView({
         selectedCount: json.selectedCount,
         remainingCount: Math.max(0, json.totalPhotos - json.selectedCount),
       });
+      showToastMessage(
+        optimisticNext
+          ? `Added #${String(photo.photoNumber).padStart(3, "0")} to your favourites`
+          : `Removed #${String(photo.photoNumber).padStart(3, "0")} from your favourites`
+      );
     } catch {
       setActionError("Network error saving selection");
       void fetchGallery(1, false);
+    }
+  }
+
+  async function handleClearCart() {
+    setActionError(null);
+    try {
+      const res = await fetch("/api/gallery/select", { method: "DELETE" });
+      const json = await res.json();
+      if (!res.ok) {
+        setActionError(json.error || "Failed to clear cart");
+        return;
+      }
+      setConfirmClear(false);
+      showToastMessage("All selections cleared");
+      await fetchGallery(1, false);
+    } catch {
+      setActionError("Network error clearing cart");
+    }
+  }
+
+  async function handleSubmitFinalSelection() {
+    setActionError(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/gallery/submit", { method: "POST" });
+      const json = await res.json();
+      if (!res.ok) {
+        setActionError(json.error || "Submission failed");
+        return;
+      }
+      showToastMessage("Final selection submitted!");
+      await fetchGallery(1, false);
+    } catch {
+      setActionError("Network error submitting selection");
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -333,17 +445,50 @@ export default function ClientGalleryView({
 
   const activeLightboxPhoto =
     lightboxIdx !== null ? photos[lightboxIdx] ?? null : null;
+  const maxAllowed = project?.maxSelections ?? null;
+  const maxReached =
+    maxAllowed !== null && counts.selectedCount >= maxAllowed;
+  const remainingAllowed =
+    maxAllowed !== null ? Math.max(0, maxAllowed - counts.selectedCount) : null;
+  const selectionDisabled = Boolean(
+    project?.deadlinePassed || project?.isLocked
+  );
 
   return (
     <div className="min-h-screen bg-[#0A0A0C] text-[#F5F5F7] pb-24 sm:pb-10">
+      {/* Slide-in Toast */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            initial={prefersReducedMotion ? false : { opacity: 0, y: -16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={prefersReducedMotion ? undefined : { opacity: 0, y: -16 }}
+            className="fixed left-1/2 top-4 z-50 -translate-x-1/2 rounded-full border border-orange-500/40 bg-[#18181B]/95 px-4 py-2 text-xs font-medium text-white shadow-xl backdrop-blur-md"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <CheckCircle2 className="h-3.5 w-3.5 text-orange-400" />
+              {toast}
+            </span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Sticky Dark App Header */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0A0A0C]/90 backdrop-blur-xl">
         <div className="mx-auto max-w-7xl px-3.5 py-3 sm:px-6">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <h1 className="truncate text-lg font-bold tracking-tight text-white sm:text-2xl">
-                {project?.brideName} &amp; {project?.groomName}
-              </h1>
+              <div className="flex items-center gap-2">
+                <h1 className="truncate text-lg font-bold tracking-tight text-white sm:text-2xl">
+                  {project?.brideName} &amp; {project?.groomName}
+                </h1>
+                {project?.isLocked && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 border border-emerald-500/30">
+                    <Lock className="h-3 w-3" />
+                    Submitted
+                  </span>
+                )}
+              </div>
               <p className="truncate text-[11px] text-zinc-400 sm:text-xs">
                 {project?.eventName} · {project?.weddingDate} ·{" "}
                 {project?.studioName}
@@ -351,13 +496,20 @@ export default function ClientGalleryView({
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
-              <button
-                onClick={() => setShowSummary(true)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-orange-500/35 bg-orange-500/15 px-3 py-1.5 text-xs font-semibold text-orange-300"
+              <motion.button
+                key={cartBounceKey}
+                initial={prefersReducedMotion ? false : { scale: 0.92 }}
+                animate={{ scale: 1 }}
+                transition={{ type: "spring", stiffness: 450, damping: 20 }}
+                onClick={() => setShowCart(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-orange-500/40 bg-orange-500/15 px-3.5 py-1.5 text-xs font-semibold text-orange-300 hover:bg-orange-500/25"
               >
-                <Heart className="h-3.5 w-3.5 fill-orange-500 text-orange-500" />
-                {counts.selectedCount} / {counts.totalPhotos}
-              </button>
+                <ShoppingBag className="h-3.5 w-3.5 text-orange-400" />
+                <span>Selected</span>
+                <span className="rounded-full bg-orange-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {counts.selectedCount}
+                </span>
+              </motion.button>
               <button
                 onClick={handleLogout}
                 title="Sign Out"
@@ -368,7 +520,7 @@ export default function ClientGalleryView({
             </div>
           </div>
 
-          {/* Desktop Tabs + Mobile/Desktop Search */}
+          {/* Desktop Tabs + Search */}
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">
             <div className="hidden rounded-2xl border border-white/10 bg-[#141417] p-1 text-xs font-medium sm:inline-grid sm:grid-cols-2">
               <button
@@ -404,14 +556,76 @@ export default function ClientGalleryView({
               />
             </div>
           </div>
+
+          {/* Event Filter Pills */}
+          {events.length > 0 && (
+            <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-1">
+              <button
+                onClick={() => setSelectedEventId("")}
+                className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-medium transition ${
+                  selectedEventId === ""
+                    ? "bg-orange-600 text-white"
+                    : "border border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10"
+                }`}
+              >
+                All Events
+              </button>
+              {events.map((ev) => (
+                <button
+                  key={ev.id}
+                  onClick={() => setSelectedEventId(ev.id)}
+                  className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-medium transition ${
+                    selectedEventId === ev.id
+                      ? "bg-orange-600 text-white"
+                      : "border border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10"
+                  }`}
+                >
+                  {ev.name} ({ev._count.photos})
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </header>
 
       <main className="mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-5">
-        {project?.deadlinePassed && (
+        {project?.isLocked && (
+          <div className="mb-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
+            <strong>Your photo list has been sent</strong>
+            {project.submittedAt &&
+              ` on ${new Date(project.submittedAt).toLocaleString()}`}
+            . ({project.submittedCount ?? counts.selectedCount} photos shared with{" "}
+            {project.studioName}).
+          </div>
+        )}
+
+        {project?.deadlinePassed && !project.isLocked && (
           <div className="mb-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-300">
-            The selection deadline has passed. You can still view your gallery,
-            or contact your photographer to extend selection access.
+            Photo selection is now closed. Please message your photographer if
+            you need more time.
+          </div>
+        )}
+
+        {maxAllowed !== null && !project?.isLocked && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-[#141417] px-4 py-2.5 text-xs">
+            <span>
+              Selected:{" "}
+              <strong className="text-orange-400">{counts.selectedCount}</strong>{" "}
+              · Remaining:{" "}
+              <strong className="text-white">{remainingAllowed}</strong> ·
+              Allowed Maximum: <strong>{maxAllowed}</strong>
+            </span>
+            <div className="h-1.5 w-36 overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full rounded-full bg-orange-500 transition-all duration-300"
+                style={{
+                  width: `${Math.min(
+                    100,
+                    Math.round((counts.selectedCount / maxAllowed) * 100)
+                  )}%`,
+                }}
+              />
+            </div>
           </div>
         )}
 
@@ -431,8 +645,8 @@ export default function ClientGalleryView({
             </p>
             <p className="mt-1 px-6 text-xs text-zinc-400">
               {tab === "selected"
-                ? "Tap Select on any photograph in All Photos to add it to your favorites."
-                : "Try clearing your search filter."}
+                ? "Tap Select on any photograph in All Photos to add it to your Selection Cart."
+                : "Try clearing your search or event filter."}
             </p>
           </div>
         ) : (
@@ -469,13 +683,17 @@ export default function ClientGalleryView({
                 <div className="p-2">
                   <button
                     type="button"
-                    disabled={project?.deadlinePassed}
+                    disabled={
+                      selectionDisabled ||
+                      (!photo.isSelected && maxReached) ||
+                      (photo.isSelected && !project?.allowUnselect)
+                    }
                     onClick={() => void toggleSelect(photo)}
                     className={`flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold transition ${
                       photo.isSelected
                         ? "bg-gradient-to-r from-orange-500 to-orange-600 text-white shadow-md shadow-orange-600/25"
                         : "border border-white/10 bg-white/5 text-zinc-200 hover:bg-white/10"
-                    } disabled:opacity-50`}
+                    } disabled:opacity-45`}
                   >
                     {photo.isSelected ? (
                       <>
@@ -529,11 +747,11 @@ export default function ClientGalleryView({
             <span>Selected ({counts.selectedCount})</span>
           </button>
           <button
-            onClick={() => setShowSummary(true)}
+            onClick={() => setShowCart(true)}
             className="flex flex-col items-center gap-1 py-1 text-zinc-400 hover:text-white"
           >
-            <Sparkles className="h-5 w-5" />
-            <span>Summary</span>
+            <ShoppingBag className="h-5 w-5 text-orange-400" />
+            <span>Cart</span>
           </button>
           <button
             onClick={handleLogout}
@@ -635,7 +853,11 @@ export default function ClientGalleryView({
 
           <div className="flex items-center justify-center border-t border-white/10 bg-[#0A0A0C]/90 px-4 py-4">
             <button
-              disabled={project?.deadlinePassed}
+              disabled={
+                selectionDisabled ||
+                (!activeLightboxPhoto.isSelected && maxReached) ||
+                (activeLightboxPhoto.isSelected && !project?.allowUnselect)
+              }
               onClick={() => void toggleSelect(activeLightboxPhoto)}
               className={`inline-flex items-center gap-2 rounded-full px-8 py-3 text-sm font-semibold transition ${
                 activeLightboxPhoto.isSelected
@@ -659,72 +881,178 @@ export default function ClientGalleryView({
         </div>
       )}
 
-      {/* Selection Summary Modal */}
-      {showSummary && project && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-          <div className="app-card w-full max-w-md rounded-3xl p-6 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-orange-400">
-                <Sparkles className="h-4 w-4" />
-                <span className="text-xs font-semibold uppercase tracking-wider">
-                  Selection Summary
-                </span>
+      {/* Animated Selection Cart Drawer */}
+      <AnimatePresence>
+        {showCart && project && (
+          <motion.div
+            initial={prefersReducedMotion ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={prefersReducedMotion ? undefined : { opacity: 0 }}
+            className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm"
+            onClick={() => setShowCart(false)}
+          >
+            <motion.aside
+              initial={prefersReducedMotion ? false : { x: "100%" }}
+              animate={{ x: 0 }}
+              exit={prefersReducedMotion ? undefined : { x: "100%" }}
+              transition={{ type: "spring", stiffness: 320, damping: 32 }}
+              onClick={(e) => e.stopPropagation()}
+              className="flex h-full w-full max-w-md flex-col border-l border-white/10 bg-[#121215] text-white shadow-2xl"
+            >
+              {/* Cart Header */}
+              <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-500/15 text-orange-400">
+                    <ShoppingBag className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-bold text-white">
+                      My Favourites ({counts.selectedCount})
+                    </h2>
+                    <p className="text-[11px] text-zinc-400">
+                      {project.brideName} &amp; {project.groomName}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setShowCart(false)}
+                  className="rounded-xl p-2 text-zinc-400 hover:bg-white/10 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
-              <button
-                onClick={() => setShowSummary(false)}
-                className="rounded-xl p-1.5 text-zinc-400 hover:bg-white/10"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
 
-            <h2 className="mt-2 text-2xl font-bold text-white">
-              {project.brideName} &amp; {project.groomName}
-            </h2>
-            <p className="text-xs text-zinc-400">
-              {project.eventName} · {project.weddingDate}
-            </p>
+              {/* Cart Items */}
+              <div className="flex-1 overflow-y-auto p-4">
+                {cartItems.length === 0 ? (
+                  <div className="flex h-full flex-col items-center justify-center text-center">
+                    <Heart className="h-10 w-10 text-zinc-600" />
+                    <p className="mt-3 text-sm font-semibold text-zinc-300">
+                      No photos selected yet
+                    </p>
+                    <p className="mt-1 text-xs text-zinc-500">
+                      Tap Select on the photos you love to add them here.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    <AnimatePresence initial={false}>
+                      {cartItems.map((item) => (
+                        <motion.div
+                          key={item.id}
+                          layout={!prefersReducedMotion}
+                          initial={
+                            prefersReducedMotion
+                              ? false
+                              : { opacity: 0, y: 8 }
+                          }
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={
+                            prefersReducedMotion
+                              ? undefined
+                              : { opacity: 0, x: 40 }
+                          }
+                          className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#18181B] p-2.5"
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <img
+                              src={`/api/media/${item.id}?variant=thumb`}
+                              alt={item.originalFilename}
+                              className="h-14 w-14 shrink-0 rounded-xl object-cover bg-zinc-900"
+                            />
+                            <div className="min-w-0">
+                              <p className="font-mono text-xs font-bold text-orange-400">
+                                #{String(item.photoNumber).padStart(3, "0")}
+                              </p>
+                              <p className="truncate text-xs text-zinc-300">
+                                {item.originalFilename}
+                              </p>
+                            </div>
+                          </div>
 
-            <div className="mt-5 grid grid-cols-3 gap-2.5 rounded-2xl border border-white/10 bg-black/40 p-4 text-center">
-              <div>
-                <p className="text-[11px] text-zinc-400">Total</p>
-                <p className="mt-1 text-xl font-bold text-white">
-                  {counts.totalPhotos}
-                </p>
+                          {!selectionDisabled && project.allowUnselect && (
+                            <button
+                              onClick={() =>
+                                void toggleSelect({
+                                  ...item,
+                                  isSelected: true,
+                                })
+                              }
+                              title="Remove from cart"
+                              className="rounded-xl p-2 text-zinc-400 hover:bg-red-500/15 hover:text-red-400"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          )}
+                        </motion.div>
+                      ))}
+                    </AnimatePresence>
+                  </div>
+                )}
               </div>
-              <div>
-                <p className="text-[11px] text-zinc-400">Selected</p>
-                <p className="mt-1 text-xl font-bold text-orange-400">
-                  {counts.selectedCount}
-                </p>
-              </div>
-              <div>
-                <p className="text-[11px] text-zinc-400">Remaining</p>
-                <p className="mt-1 text-xl font-bold text-white">
-                  {counts.remainingCount}
-                </p>
-              </div>
-            </div>
 
-            <p className="mt-4 text-xs leading-relaxed text-zinc-400">
-              Your selections are saved automatically in real time and synced
-              with {project.studioName}.
-            </p>
+              {/* Cart Footer / Final Submission */}
+              <div className="border-t border-white/10 bg-[#0A0A0C] p-4 space-y-3">
+                {project.minSelections !== null &&
+                  project.minSelections > 0 &&
+                  !project.isLocked && (
+                    <p className="text-[11px] text-zinc-400">
+                      Minimum required: {project.minSelections} photos
+                    </p>
+                  )}
 
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                onClick={() => {
-                  setTab("selected");
-                  setShowSummary(false);
-                }}
-                className="rounded-full bg-gradient-to-r from-orange-500 to-orange-600 px-5 py-2.5 text-xs font-semibold text-white"
-              >
-                Review Selected Photos
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+                {project.isLocked ? (
+                  <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-center text-xs text-emerald-300">
+                    <Sparkles className="mx-auto mb-1 h-4 w-4" />
+                    Final selection submitted ({counts.selectedCount} photos)
+                  </div>
+                ) : (
+                  <>
+                    <button
+                      onClick={handleSubmitFinalSelection}
+                      disabled={submitting || counts.selectedCount === 0}
+                      className="flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-orange-600 py-3 text-sm font-semibold text-white shadow-lg shadow-orange-600/25 disabled:opacity-45"
+                    >
+                      {submitting ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <CheckCircle2 className="h-4 w-4" />
+                      )}
+                      Send My Selection ({counts.selectedCount})
+                    </button>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        onClick={() => setShowCart(false)}
+                        className="flex-1 rounded-full border border-white/15 py-2 text-xs font-medium text-zinc-300 hover:bg-white/5"
+                      >
+                        Back to Photos
+                      </button>
+                      {counts.selectedCount > 0 && project.allowUnselect && (
+                        confirmClear ? (
+                          <button
+                            onClick={handleClearCart}
+                            className="flex-1 rounded-full bg-red-600 py-2 text-xs font-semibold text-white"
+                          >
+                            Confirm Clear
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => setConfirmClear(true)}
+                            className="flex-1 rounded-full border border-red-500/30 py-2 text-xs font-medium text-red-300 hover:bg-red-500/10"
+                          >
+                            Clear All
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            </motion.aside>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

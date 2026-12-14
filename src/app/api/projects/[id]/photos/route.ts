@@ -55,9 +55,14 @@ export async function POST(
     const formData = await req.formData();
     const file = formData.get("file");
     const rawBatchId = formData.get("batchId");
+    const rawEventId = formData.get("eventId");
     if (typeof rawBatchId === "string" && rawBatchId.trim()) {
       batchId = rawBatchId.trim();
     }
+    const eventId =
+      typeof rawEventId === "string" && rawEventId.trim()
+        ? rawEventId.trim()
+        : null;
 
     if (!(file instanceof File)) {
       return NextResponse.json({ error: "No file provided" }, { status: 400 });
@@ -140,6 +145,7 @@ export async function POST(
           previewPath: stored.previewPath,
           thumbPath: stored.thumbPath,
           uploadBatchId: batchId,
+          eventId,
         },
         select: {
           id: true,

@@ -34,13 +34,13 @@ export default function HomePage() {
               href="/gallery/login"
               className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium text-zinc-200 transition hover:bg-white/10"
             >
-              Client Gallery
+              Open My Gallery
             </Link>
             <Link
               href="/login"
               className="rounded-xl bg-orange-600 px-4 py-2 text-xs font-semibold text-white shadow-md shadow-orange-600/25 transition hover:bg-orange-500"
             >
-              Studio Login
+              Photographer Login
             </Link>
           </nav>
 
@@ -53,49 +53,48 @@ export default function HomePage() {
         </div>
       </header>
 
-      {/* Hero / Mobile Onboarding Aesthetic */}
+      {/* Simple, Friendly Hero */}
       <main className="relative z-10 flex-1">
-        <section className="mx-auto max-w-6xl px-4 pb-12 pt-10 sm:px-6 sm:pt-16">
+        <section className="mx-auto max-w-5xl px-4 pb-12 pt-12 sm:px-6 sm:pt-20">
           <div className="mx-auto max-w-2xl text-center">
-            <h1 className="text-3xl font-bold tracking-tight text-white sm:text-5xl sm:leading-[1.12]">
-              Curate your wedding album effortlessly on any phone.
+            <h1 className="text-3xl font-bold tracking-tight text-white sm:text-5xl sm:leading-[1.15]">
+              View &amp; Select Your Wedding Photos
             </h1>
-            <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-zinc-400 sm:text-base">
-              Photographers upload thousands of originals in bulk. Couples browse
-              fast previews on mobile, tap to select favorites, and sync in
-              real time.
+            <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-zinc-300 sm:text-base">
+              All your wedding memories in one place. View your photos, choose
+              your favourites, and share your selection with your photographer.
             </p>
 
             {/* Primary App CTAs */}
-            <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <div className="mt-8 flex flex-col items-center justify-center gap-3">
               <Link
                 href="/gallery/login"
-                className="flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-orange-600 px-7 py-3.5 text-sm font-semibold text-white shadow-lg shadow-orange-600/30 transition hover:from-orange-400 hover:to-orange-500 sm:w-auto"
+                className="inline-flex w-full max-w-xs items-center justify-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-orange-600 px-8 py-3.5 text-sm font-semibold text-white shadow-lg shadow-orange-600/30 transition hover:from-orange-400 hover:to-orange-500 sm:w-auto"
               >
-                Get Started — Client Gallery
+                Open My Gallery
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
                 href="/login"
-                className="flex w-full items-center justify-center gap-2 rounded-full border border-white/15 bg-white/5 px-7 py-3.5 text-sm font-medium text-zinc-100 transition hover:bg-white/10 sm:w-auto"
+                className="inline-flex w-full max-w-xs items-center justify-center rounded-full border border-white/15 bg-white/5 px-8 py-3 text-sm font-medium text-zinc-100 transition hover:bg-white/10 sm:w-auto"
               >
-                Photographer Studio
+                Photographer Login
               </Link>
             </div>
           </div>
 
-          {/* Dark App Feature Cards */}
-          <div className="mt-12 grid gap-4 sm:grid-cols-3">
+          {/* 3 Simple Steps */}
+          <div className="mt-14 grid gap-4 sm:grid-cols-3">
             <div className="app-card rounded-3xl p-6">
               <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl bg-orange-500/15 text-orange-400 border border-orange-500/20">
                 <FolderUp className="h-5 w-5" />
               </div>
-              <h2 className="text-lg font-semibold text-white">
-                1. Bulk Studio Upload
+              <h2 className="text-base font-semibold text-white">
+                1. Photos Ready in One Place
               </h2>
               <p className="mt-2 text-xs leading-relaxed text-zinc-400 sm:text-sm">
-                Upload 500–2,000+ originals via drag &amp; drop or folder.
-                Duplicate detection &amp; WebP previews happen automatically.
+                Your photographer uploads all your wedding photos into your own
+                private gallery.
               </p>
             </div>
 
@@ -103,12 +102,12 @@ export default function HomePage() {
               <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl bg-orange-500/15 text-orange-400 border border-orange-500/20">
                 <Heart className="h-5 w-5" />
               </div>
-              <h2 className="text-lg font-semibold text-white">
-                2. Built for Mobile Couples
+              <h2 className="text-base font-semibold text-white">
+                2. Pick Your Favourites
               </h2>
               <p className="mt-2 text-xs leading-relaxed text-zinc-400 sm:text-sm">
-                Thumb-friendly bottom navbar, swipeable full-screen lightbox,
-                zoom, and instant selection sync across devices.
+                Browse smoothly on your phone, tap Select on the photos you
+                love, and review them anytime.
               </p>
             </div>
 
@@ -116,12 +115,12 @@ export default function HomePage() {
               <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl bg-orange-500/15 text-orange-400 border border-orange-500/20">
                 <CheckCircle2 className="h-5 w-5" />
               </div>
-              <h2 className="text-lg font-semibold text-white">
-                3. One-Tap ZIP &amp; Reports
+              <h2 className="text-base font-semibold text-white">
+                3. Send to Your Photographer
               </h2>
               <p className="mt-2 text-xs leading-relaxed text-zinc-400 sm:text-sm">
-                Export selected filenames, CSV reports, or package all selected
-                originals into a ZIP archive in the background.
+                Once you finish choosing, send your final list in one tap so
+                your album can be made.
               </p>
             </div>
           </div>
@@ -131,23 +130,20 @@ export default function HomePage() {
       {/* Desktop Footer */}
       <footer className="hidden border-t border-white/10 bg-[#0A0A0C] py-5 sm:block">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 text-xs text-zinc-500">
-          <span>
-            WedSelect &copy; {new Date().getFullYear()} — Your Wedding. Your
-            Moments. Your Selection.
-          </span>
+          <span>WedSelect &copy; {new Date().getFullYear()}</span>
           <div className="flex items-center gap-5">
-            <Link href="/login" className="hover:text-zinc-200">
-              Studio Portal
-            </Link>
             <Link href="/gallery/login" className="hover:text-zinc-200">
-              Client Gallery
+              Open My Gallery
+            </Link>
+            <Link href="/login" className="hover:text-zinc-200">
+              Photographer Login
             </Link>
             <Link
               href="/super-admin"
               className="inline-flex items-center gap-1 hover:text-zinc-200"
             >
               <ShieldCheck className="h-3.5 w-3.5" />
-              Platform Admin
+              Admin
             </Link>
           </div>
         </div>
@@ -168,7 +164,7 @@ export default function HomePage() {
             className="flex flex-col items-center gap-1 py-1 text-zinc-400 hover:text-white"
           >
             <Heart className="h-5 w-5" />
-            <span>Client App</span>
+            <span>My Gallery</span>
           </Link>
           <Link
             href="/login"

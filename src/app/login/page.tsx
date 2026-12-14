@@ -264,34 +264,6 @@ export default function StudioLoginPage() {
                 {loading && <Loader2 className="h-4 w-4 animate-spin" />}
                 Sign In to Studio
               </button>
-
-              <div className="mt-4 rounded-2xl border border-white/10 bg-black/30 p-3.5 text-xs text-zinc-400">
-                <p className="font-semibold text-zinc-200">
-                  Quick Fill Demo Accounts:
-                </p>
-                <div className="mt-2.5 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEmail("studio@wedselect.app");
-                      setPassword("Studio@WedSelect2026");
-                    }}
-                    className="rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-white/10"
-                  >
-                    Demo Photographer
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEmail("admin@wedselect.app");
-                      setPassword("Admin@WedSelect2026");
-                    }}
-                    className="rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-white/10"
-                  >
-                    Super Admin
-                  </button>
-                </div>
-              </div>
             </form>
           )}
 

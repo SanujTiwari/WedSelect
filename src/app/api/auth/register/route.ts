@@ -12,6 +12,7 @@ import { ensureDefaultAccounts } from "@/lib/seed";
 const registerSchema = z.object({
   name: z.string().trim().min(2, "Name must be at least 2 characters").max(80),
   studioName: z.string().trim().max(100).optional(),
+  phone: z.string().trim().max(30).optional(),
   email: z.string().trim().email("Valid email is required").toLowerCase(),
   password: z
     .string()
@@ -55,6 +56,7 @@ export async function POST(req: NextRequest) {
       data: {
         name: parsed.data.name,
         studioName: parsed.data.studioName || null,
+        phone: parsed.data.phone || null,
         email: parsed.data.email,
         passwordHash: hashPassword(parsed.data.password),
         role: "PHOTOGRAPHER",

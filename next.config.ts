@@ -7,8 +7,8 @@ const nextConfig: NextConfig = {
   serverExternalPackages: [
     "sharp",
     "archiver",
-    "@prisma/adapter-libsql",
-    "@libsql/client",
+    "pg",
+    "@prisma/adapter-pg",
   ],
   turbopack: {
     rules: {
@@ -17,6 +17,22 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          {
+            key: "Permissions-Policy",
+            value: "camera=(), microphone=(), geolocation=()",
+          },
+        ],
+      },
+    ];
   },
 };
 

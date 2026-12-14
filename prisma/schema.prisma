@@ -4,28 +4,32 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
 }
 
 model User {
-  id                  String           @id @default(cuid())
-  email               String           @unique
-  name                String
-  studioName          String?
-  passwordHash        String
-  role                String           @default("PHOTOGRAPHER") // PHOTOGRAPHER | SUPER_ADMIN
-  plan                String           @default("FREE_TRIAL")   // FREE_TRIAL | PRO | STUDIO | UNLIMITED
-  customPhotoLimit    Int?
-  isActive            Boolean          @default(true)
-  resetTokenHash      String?
-  resetTokenExpiresAt DateTime?
-  createdAt           DateTime         @default(now())
-  updatedAt           DateTime         @updatedAt
+  id                    String           @id @default(cuid())
+  email                 String           @unique
+  name                  String
+  studioName            String?
+  phone                 String?
+  passwordHash          String
+  role                  String           @default("PHOTOGRAPHER") // PHOTOGRAPHER | SUPER_ADMIN
+  plan                  String           @default("FREE_TRIAL")   // FREE_TRIAL | STARTER | PRO | STUDIO | UNLIMITED
+  customPhotoLimit      Int?
+  customStorageLimitMb  Int?
+  emailVerified         Boolean          @default(true)
+  isActive              Boolean          @default(true)
+  resetTokenHash        String?
+  resetTokenExpiresAt   DateTime?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
 
-  projects            WeddingProject[]
-  photos              Photo[]
-  activities          ActivityLog[]
-  downloadJobs        DownloadJob[]
+  projects              WeddingProject[]
+  photos                Photo[]
+  activities            ActivityLog[]
+  downloadJobs          DownloadJob[]
+  notifications         Notification[]
 }
 
 model WeddingProject {
@@ -44,22 +48,47 @@ model WeddingProject {
   description          String?
   status               String        @default("ACTIVE") // ACTIVE | INACTIVE
   selectionDeadline    DateTime?
+  maxSelections        Int?
+  minSelections        Int?
+  allowUnselect        Boolean       @default(true)
+  allowClientDownload  Boolean       @default(false)
+  isLocked             Boolean       @default(false)
+  submittedAt          DateTime?
+  submittedCount       Int?
   lastClientActivityAt DateTime?
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
 
+  events               WeddingEvent[]
   photos               Photo[]
   uploadBatches        UploadBatch[]
   activities           ActivityLog[]
   downloadJobs         DownloadJob[]
+  notifications        Notification[]
 
   @@index([photographerId])
+}
+
+model WeddingEvent {
+  id        String         @id @default(cuid())
+  projectId String
+  project   WeddingProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name      String         // e.g. Haldi, Mehndi, Engagement, Wedding, Reception, Pre-Wedding
+  sortOrder Int            @default(0)
+  createdAt DateTime       @default(now())
+
+  photos    Photo[]
+
+  @@unique([projectId, name])
+  @@index([projectId])
 }
 
 model Photo {
   id               String         @id @default(cuid())
   projectId        String
   project          WeddingProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  eventId          String?
+  event            WeddingEvent?  @relation(fields: [eventId], references: [id], onDelete: SetNull)
   photographerId   String
   photographer     User           @relation(fields: [photographerId], references: [id], onDelete: Cascade)
   photoNumber      Int
@@ -81,6 +110,7 @@ model Photo {
   @@unique([projectId, sha256])
   @@index([projectId, photoNumber])
   @@index([projectId, isSelected])
+  @@index([projectId, eventId])
   @@index([photographerId])
 }
 
@@ -135,4 +165,37 @@ model DownloadJob {
   completedAt    DateTime?
 
   @@index([projectId, createdAt])
+}
+
+model Notification {
+  id             String          @id @default(cuid())
+  photographerId String
+  photographer   User            @relation(fields: [photographerId], references: [id], onDelete: Cascade)
+  projectId      String?
+  project        WeddingProject? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  type           String          // CLIENT_LOGIN | SELECTION_SUBMITTED | ZIP_READY | PROJECT_CREATED | INFO
+  title          String
+  message        String
+  isRead         Boolean         @default(false)
+  createdAt      DateTime        @default(now())
+
+  @@index([photographerId, isRead, createdAt])
+}
+
+model SubscriptionPlan {
+  id                  String   @id // FREE_TRIAL | STARTER | PRO | STUDIO | UNLIMITED
+  name                String
+  maxPhotosPerProject Int?
+  maxStorageMb        Int?
+  description         String
+  isActive            Boolean  @default(true)
+  updatedAt           DateTime @updatedAt
+}
+
+model PlatformAnnouncement {
+  id        String   @id @default(cuid())
+  title     String
+  message   String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
 }

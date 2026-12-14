@@ -31,17 +31,22 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const tab = searchParams.get("tab") || "all"; // all | selected
   const search = (searchParams.get("search") || "").trim();
+  const eventId = (searchParams.get("eventId") || "").trim();
   const page = Math.max(1, Number(searchParams.get("page") || "1"));
   const limit = Math.min(100, Math.max(12, Number(searchParams.get("limit") || "60")));
 
   const wherePhoto: {
     projectId: string;
     isSelected?: boolean;
+    eventId?: string;
     OR?: Array<{ originalFilename?: { contains: string }; photoNumber?: number }>;
   } = { projectId: project.id };
 
   if (tab === "selected") {
     wherePhoto.isSelected = true;
+  }
+  if (eventId) {
+    wherePhoto.eventId = eventId;
   }
 
   if (search) {
@@ -52,26 +57,47 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  const [totalPhotos, selectedCount, filteredTotal, photos] = await Promise.all([
-    prisma.photo.count({ where: { projectId: project.id } }),
-    prisma.photo.count({ where: { projectId: project.id, isSelected: true } }),
-    prisma.photo.count({ where: wherePhoto }),
-    prisma.photo.findMany({
-      where: wherePhoto,
-      orderBy: { photoNumber: "asc" },
-      skip: (page - 1) * limit,
-      take: limit,
-      select: {
-        id: true,
-        photoNumber: true,
-        originalFilename: true,
-        width: true,
-        height: true,
-        isSelected: true,
-        selectedAt: true,
-      },
-    }),
-  ]);
+  const [totalPhotos, selectedCount, filteredTotal, photos, events, cartItems] =
+    await Promise.all([
+      prisma.photo.count({ where: { projectId: project.id } }),
+      prisma.photo.count({ where: { projectId: project.id, isSelected: true } }),
+      prisma.photo.count({ where: wherePhoto }),
+      prisma.photo.findMany({
+        where: wherePhoto,
+        orderBy: { photoNumber: "asc" },
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          photoNumber: true,
+          originalFilename: true,
+          width: true,
+          height: true,
+          isSelected: true,
+          selectedAt: true,
+          eventId: true,
+        },
+      }),
+      prisma.weddingEvent.findMany({
+        where: { projectId: project.id },
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        select: {
+          id: true,
+          name: true,
+          _count: { select: { photos: true } },
+        },
+      }),
+      prisma.photo.findMany({
+        where: { projectId: project.id, isSelected: true },
+        orderBy: { photoNumber: "asc" },
+        select: {
+          id: true,
+          photoNumber: true,
+          originalFilename: true,
+          selectedAt: true,
+        },
+      }),
+    ]);
 
   const deadlinePassed =
     project.selectionDeadline !== null &&
@@ -89,6 +115,13 @@ export async function GET(req: NextRequest) {
       description: project.description,
       selectionDeadline: project.selectionDeadline,
       deadlinePassed,
+      maxSelections: project.maxSelections,
+      minSelections: project.minSelections,
+      allowUnselect: project.allowUnselect,
+      allowClientDownload: project.allowClientDownload,
+      isLocked: project.isLocked,
+      submittedAt: project.submittedAt,
+      submittedCount: project.submittedCount,
       studioName:
         project.photographer.studioName || project.photographer.name,
     },
@@ -97,6 +130,8 @@ export async function GET(req: NextRequest) {
       selectedCount,
       remainingCount: Math.max(0, totalPhotos - selectedCount),
     },
+    events,
+    cartItems,
     pagination: {
       page,
       limit,

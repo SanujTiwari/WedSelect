@@ -7,6 +7,11 @@
   --accent-dark: #ea580c;
 }
 
+html.light {
+  --background: #faf9f6;
+  --foreground: #1c1917;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -18,6 +23,7 @@ body {
   background: var(--background);
   color: var(--foreground);
   -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
 .app-card {
@@ -33,4 +39,70 @@ body {
 .app-card-plain {
   background: #141417;
   border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Crisp Light Mode Overrides */
+html.light body,
+html.light .bg-\[\#0A0A0C\],
+html.light .bg-\[\#0A0A0C\]\/90,
+html.light .bg-\[\#0A0A0C\]\/85 {
+  background-color: #faf9f6 !important;
+  color: #1c1917 !important;
+}
+
+html.light header,
+html.light nav.fixed,
+html.light .bg-\[\#121215\],
+html.light .bg-\[\#121215\]\/95,
+html.light .bg-\[\#141417\] {
+  background-color: #ffffff !important;
+  color: #1c1917 !important;
+}
+
+html.light .app-card,
+html.light .app-card-plain {
+  background: #ffffff !important;
+  border: 1px solid #e7e5e4 !important;
+  color: #1c1917 !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+html.light .text-white,
+html.light .text-\[\#F5F5F7\],
+html.light .text-zinc-100,
+html.light .text-zinc-200 {
+  color: #1c1917 !important;
+}
+
+html.light .text-zinc-300,
+html.light .text-zinc-400,
+html.light .text-zinc-500 {
+  color: #57534e !important;
+}
+
+html.light .border-white\/10,
+html.light .border-white\/15,
+html.light .border-white\/5 {
+  border-color: #e7e5e4 !important;
+}
+
+html.light .bg-white\/5,
+html.light .bg-black\/40,
+html.light .bg-black\/35,
+html.light .bg-black\/30 {
+  background-color: #f5f5f4 !important;
+}
+
+/* Keep white text on primary colored buttons & badges in Light Mode */
+html.light .bg-orange-600,
+html.light .bg-orange-600 *,
+html.light .bg-gradient-to-r,
+html.light .bg-gradient-to-r *,
+html.light .bg-gradient-to-br,
+html.light .bg-gradient-to-br *,
+html.light .bg-emerald-600,
+html.light .bg-emerald-600 *,
+html.light .bg-red-600,
+html.light .bg-red-600 * {
+  color: #ffffff !important;
 }

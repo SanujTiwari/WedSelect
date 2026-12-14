@@ -66,6 +66,12 @@ interface DownloadJobRow {
   createdAt: string;
 }
 
+interface WeddingEventRow {
+  id: string;
+  name: string;
+  _count: { photos: number };
+}
+
 interface ProjectDetailData {
   project: {
     id: string;
@@ -80,6 +86,13 @@ interface ProjectDetailData {
     description: string | null;
     status: "ACTIVE" | "INACTIVE";
     selectionDeadline: string | null;
+    maxSelections: number | null;
+    minSelections: number | null;
+    allowUnselect: boolean;
+    allowClientDownload: boolean;
+    isLocked: boolean;
+    submittedAt: string | null;
+    submittedCount: number | null;
     lastClientActivityAt: string | null;
   };
   stats: {
@@ -89,6 +102,7 @@ interface ProjectDetailData {
     selectionPercent: number;
     maxPhotosPerProject: number | null;
     planName: string;
+    storageUsedBytes?: number;
   };
   pagination: {
     page: number;
@@ -97,6 +111,7 @@ interface ProjectDetailData {
     totalPages: number;
   };
   photos: PhotoRow[];
+  events: WeddingEventRow[];
   uploadBatches: UploadBatchRow[];
   activities: ActivityRow[];
   downloadJobs: DownloadJobRow[];
@@ -123,6 +138,10 @@ export default function ProjectDetailPage() {
   const [zipLoading, setZipLoading] = useState(false);
   const [downloadJobs, setDownloadJobs] = useState<DownloadJobRow[]>([]);
   const [previewPhoto, setPreviewPhoto] = useState<PhotoRow | null>(null);
+  const [newEventName, setNewEventName] = useState("");
+  const [maxSelInput, setMaxSelInput] = useState("");
+  const [minSelInput, setMinSelInput] = useState("");
+  const [allowUnselectInput, setAllowUnselectInput] = useState(true);
 
   const loadProject = useCallback(async () => {
     try {
@@ -151,6 +170,17 @@ export default function ProjectDetailPage() {
       } else {
         setDeadlineInput("");
       }
+      setMaxSelInput(
+        projJson.project.maxSelections !== null
+          ? String(projJson.project.maxSelections)
+          : ""
+      );
+      setMinSelInput(
+        projJson.project.minSelections !== null
+          ? String(projJson.project.minSelections)
+          : ""
+      );
+      setAllowUnselectInput(projJson.project.allowUnselect);
 
       if (jobsRes.ok) {
         const jobsJson = await jobsRes.json();
@@ -165,6 +195,14 @@ export default function ProjectDetailPage() {
 
   useEffect(() => {
     void loadProject();
+  }, [loadProject]);
+
+  // Live selection tracking poll (every 8s)
+  useEffect(() => {
+    const t = setInterval(() => {
+      void loadProject();
+    }, 8000);
+    return () => clearInterval(t);
   }, [loadProject]);
 
   useEffect(() => {
@@ -207,8 +245,32 @@ export default function ProjectDetailPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         selectionDeadline: deadlineInput || null,
+        maxSelections: maxSelInput ? Number(maxSelInput) : null,
+        minSelections: minSelInput ? Number(minSelInput) : null,
+        allowUnselect: allowUnselectInput,
       }),
     });
+    await loadProject();
+  }
+
+  async function handleReopenSelection() {
+    await fetch(`/api/projects/${projectId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reopenSelection: true }),
+    });
+    await loadProject();
+  }
+
+  async function handleAddEvent(name: string) {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    await fetch(`/api/projects/${projectId}/events`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: trimmed }),
+    });
+    setNewEventName("");
     await loadProject();
   }
 
@@ -430,7 +492,7 @@ export default function ProjectDetailPage() {
             </div>
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4 text-xs text-zinc-400">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Calendar className="h-3.5 w-3.5 text-orange-400" />
                 <span>Deadline:</span>
                 <input
@@ -439,19 +501,55 @@ export default function ProjectDetailPage() {
                   onChange={(e) => setDeadlineInput(e.target.value)}
                   className="rounded-xl border border-white/10 bg-black/40 px-2.5 py-1 text-xs text-white"
                 />
+                <span>Max:</span>
+                <input
+                  type="number"
+                  min={1}
+                  placeholder="∞"
+                  value={maxSelInput}
+                  onChange={(e) => setMaxSelInput(e.target.value)}
+                  className="w-16 rounded-xl border border-white/10 bg-black/40 px-2 py-1 text-xs text-white"
+                />
+                <span>Min:</span>
+                <input
+                  type="number"
+                  min={0}
+                  placeholder="0"
+                  value={minSelInput}
+                  onChange={(e) => setMinSelInput(e.target.value)}
+                  className="w-16 rounded-xl border border-white/10 bg-black/40 px-2 py-1 text-xs text-white"
+                />
+                <label className="inline-flex items-center gap-1 text-zinc-300">
+                  <input
+                    type="checkbox"
+                    checked={allowUnselectInput}
+                    onChange={(e) => setAllowUnselectInput(e.target.checked)}
+                  />
+                  Allow unselect
+                </label>
                 <button
                   onClick={saveDeadline}
                   className="rounded-xl bg-orange-600 px-3 py-1 text-xs font-semibold text-white hover:bg-orange-500"
                 >
-                  Save
+                  Save Rules
                 </button>
               </div>
-              <div>
-                Last Activity:{" "}
-                <span className="font-medium text-zinc-200">
-                  {project.lastClientActivityAt
-                    ? new Date(project.lastClientActivityAt).toLocaleString()
-                    : "Not opened yet"}
+              <div className="flex items-center gap-2">
+                {project.isLocked && (
+                  <button
+                    onClick={handleReopenSelection}
+                    className="rounded-xl border border-emerald-500/30 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300"
+                  >
+                    Submitted ({project.submittedCount ?? stats.selectedPhotos}) · Reopen
+                  </button>
+                )}
+                <span>
+                  Last Activity:{" "}
+                  <span className="font-medium text-zinc-200">
+                    {project.lastClientActivityAt
+                      ? new Date(project.lastClientActivityAt).toLocaleString()
+                      : "Not opened yet"}
+                  </span>
                 </span>
               </div>
             </div>
@@ -475,20 +573,28 @@ export default function ProjectDetailPage() {
               Download Selected ZIP ({stats.selectedPhotos})
             </button>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               <a
                 href={`/api/projects/${projectId}/export?type=report`}
-                className="flex items-center justify-center gap-1.5 rounded-2xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-white/10"
+                className="flex items-center justify-center gap-1 rounded-2xl border border-white/10 bg-white/5 px-2 py-2 text-xs font-medium text-zinc-200 hover:bg-white/10"
               >
                 <FileSpreadsheet className="h-3.5 w-3.5" />
-                Report (CSV)
+                CSV
+              </a>
+              <a
+                href={`/api/projects/${projectId}/export?type=print`}
+                target="_blank"
+                className="flex items-center justify-center gap-1 rounded-2xl border border-white/10 bg-white/5 px-2 py-2 text-xs font-medium text-zinc-200 hover:bg-white/10"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                PDF
               </a>
               <a
                 href={`/api/projects/${projectId}/export?type=filenames`}
-                className="flex items-center justify-center gap-1.5 rounded-2xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-white/10"
+                className="flex items-center justify-center gap-1 rounded-2xl border border-white/10 bg-white/5 px-2 py-2 text-xs font-medium text-zinc-200 hover:bg-white/10"
               >
                 <FileText className="h-3.5 w-3.5" />
-                Filenames (.txt)
+                TXT
               </a>
             </div>
 
@@ -557,12 +663,63 @@ export default function ProjectDetailPage() {
           </div>
         )}
 
+        {/* Wedding Events Manager */}
+        <div className="app-card-plain rounded-3xl p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-white">Wedding Events</h3>
+              <p className="text-[11px] text-zinc-400">
+                Organize uploads by ceremony (Haldi, Mehndi, Wedding, Reception)
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {["Haldi", "Mehndi", "Engagement", "Wedding", "Reception", "Pre-Wedding"].map(
+                (preset) => (
+                  <button
+                    key={preset}
+                    onClick={() => void handleAddEvent(preset)}
+                    className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-zinc-300 hover:bg-orange-600 hover:text-white"
+                  >
+                    + {preset}
+                  </button>
+                )
+              )}
+              <input
+                type="text"
+                value={newEventName}
+                onChange={(e) => setNewEventName(e.target.value)}
+                placeholder="Custom event..."
+                className="w-28 rounded-xl border border-white/10 bg-black/40 px-2.5 py-1 text-[11px] text-white outline-none"
+              />
+              <button
+                onClick={() => void handleAddEvent(newEventName)}
+                className="rounded-xl bg-orange-600 px-2.5 py-1 text-[11px] font-semibold text-white"
+              >
+                Add
+              </button>
+            </div>
+          </div>
+          {data.events && data.events.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {data.events.map((ev) => (
+                <span
+                  key={ev.id}
+                  className="rounded-full border border-orange-500/30 bg-orange-500/10 px-3 py-1 text-xs text-orange-300"
+                >
+                  {ev.name} ({ev._count.photos})
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
         {/* Bulk Uploader */}
         <BulkUploader
           projectId={projectId}
           currentCount={stats.totalPhotos}
           maxLimit={stats.maxPhotosPerProject}
           planName={stats.planName}
+          events={data.events}
           onUploadComplete={() => void loadProject()}
         />
 

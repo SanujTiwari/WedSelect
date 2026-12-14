@@ -1,21 +1,29 @@
 import { PrismaClient } from "@/generated/prisma/client";
-import { PrismaLibSql } from "@prisma/adapter-libsql";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { Pool } from "pg";
 import fs from "node:fs";
 import path from "node:path";
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
+  pgPool: Pool | undefined;
 };
 
 function createPrismaClient(): PrismaClient {
-  const envUrl = process.env.WEDSELECT_DATABASE_URL || process.env.DATABASE_URL;
-  const dbUrl =
-    envUrl && envUrl.startsWith("file:")
-      ? envUrl
-      : "file:./storage/wedselect.db";
-  const adapter = new PrismaLibSql({
-    url: dbUrl,
-  });
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) {
+    throw new Error("DATABASE_URL environment variable is required for PostgreSQL");
+  }
+  const pool =
+    globalForPrisma.pgPool ??
+    new Pool({
+      connectionString,
+      max: 10,
+    });
+  if (process.env.NODE_ENV !== "production") {
+    globalForPrisma.pgPool = pool;
+  }
+  const adapter = new PrismaPg(pool);
   return new PrismaClient({ adapter });
 }
 
@@ -30,21 +38,69 @@ export async function createDatabaseBackup(): Promise<{
   size: number;
   createdAt: string;
 }> {
-  const dbPath = path.resolve(process.cwd(), "storage", "wedselect.db");
   const backupDir = path.resolve(process.cwd(), "storage", "backups");
   fs.mkdirSync(backupDir, { recursive: true });
 
-  // Flush WAL before copying so backup is consistent
-  try {
-    await prisma.$executeRawUnsafe("PRAGMA wal_checkpoint(TRUNCATE);");
-  } catch {
-    // Ignore if WAL is not active
-  }
+  const [
+    users,
+    projects,
+    events,
+    photos,
+    uploadBatches,
+    activities,
+    downloadJobs,
+    notifications,
+    subscriptionPlans,
+    announcements,
+  ] = await Promise.all([
+    prisma.user.findMany({
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        studioName: true,
+        phone: true,
+        role: true,
+        plan: true,
+        customPhotoLimit: true,
+        customStorageLimitMb: true,
+        isActive: true,
+        createdAt: true,
+      },
+    }),
+    prisma.weddingProject.findMany(),
+    prisma.weddingEvent.findMany(),
+    prisma.photo.findMany(),
+    prisma.uploadBatch.findMany(),
+    prisma.activityLog.findMany(),
+    prisma.downloadJob.findMany(),
+    prisma.notification.findMany(),
+    prisma.subscriptionPlan.findMany(),
+    prisma.platformAnnouncement.findMany(),
+  ]);
+
+  const payload = JSON.stringify(
+    {
+      exportedAt: new Date().toISOString(),
+      users,
+      projects,
+      events,
+      photos,
+      uploadBatches,
+      activities,
+      downloadJobs,
+      notifications,
+      subscriptionPlans,
+      announcements,
+    },
+    null,
+    2
+  );
 
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const filename = `wedselect-backup-${stamp}.db`;
+  const filename = `wedselect-pg-backup-${stamp}.json`;
   const destPath = path.join(backupDir, filename);
-  fs.copyFileSync(dbPath, destPath);
+  fs.writeFileSync(destPath, payload, "utf8");
   const stat = fs.statSync(destPath);
 
   return {
