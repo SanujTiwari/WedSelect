@@ -1,12 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download, Share, X } from "lucide-react";
+import { Download, Share, Smartphone, X } from "lucide-react";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
+
+const APK_URL =
+  process.env.NEXT_PUBLIC_ANDROID_APK_URL?.trim() ||
+  "https://expo.dev/artifacts/eas/Y7V5AfRKAjn2LFtuCGwTJJzZBwvjyE1jld7UqlviKG4.apk";
 
 export default function InstallAppButton({
   variant = "header",
@@ -17,10 +21,10 @@ export default function InstallAppButton({
     useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIos, setIsIos] = useState(false);
+  const [isAndroid, setIsAndroid] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
 
   useEffect(() => {
-    // Register service worker for PWA installability
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
@@ -36,6 +40,7 @@ export default function InstallAppButton({
 
     const ua = window.navigator.userAgent.toLowerCase();
     setIsIos(/iphone|ipad|ipod/.test(ua));
+    setIsAndroid(/android/.test(ua));
 
     const handler = (e: Event) => {
       e.preventDefault();
@@ -58,6 +63,11 @@ export default function InstallAppButton({
   if (isInstalled) return null;
 
   async function handleInstallClick() {
+    // If Android APK URL is configured and user is on Android (or desktop wanting APK), open modal or direct download
+    if (APK_URL && isAndroid) {
+      window.open(APK_URL, "_blank", "noopener,noreferrer");
+      return;
+    }
     if (deferredPrompt) {
       await deferredPrompt.prompt();
       const choice = await deferredPrompt.userChoice;
@@ -78,7 +88,7 @@ export default function InstallAppButton({
           className="flex flex-col items-center gap-1 py-1 text-orange-400 hover:text-orange-300"
         >
           <Download className="h-5 w-5" />
-          <span>Install</span>
+          <span>Get App</span>
         </button>
       ) : (
         <button
@@ -87,7 +97,7 @@ export default function InstallAppButton({
           className="inline-flex items-center gap-1.5 rounded-full border border-orange-500/40 bg-orange-500/15 px-3 py-1.5 text-xs font-semibold text-orange-300 transition hover:bg-orange-500/25"
         >
           <Download className="h-3.5 w-3.5" />
-          <span>Install App</span>
+          <span>{APK_URL ? "Download App" : "Install App"}</span>
         </button>
       )}
 
@@ -102,7 +112,7 @@ export default function InstallAppButton({
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-white">
-                Install WedSelect on Your Phone
+                Get WedSelect on Your Phone
               </h3>
               <button
                 onClick={() => setShowHelpModal(false)}
@@ -112,25 +122,59 @@ export default function InstallAppButton({
               </button>
             </div>
 
+            {APK_URL && (
+              <div className="mt-4">
+                <a
+                  href={APK_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-orange-600 py-3 text-xs font-semibold text-white shadow-lg shadow-orange-600/25"
+                >
+                  <Smartphone className="h-4 w-4" />
+                  Download Android App (.apk)
+                </a>
+                <p className="mt-2 text-[11px] text-zinc-400">
+                  Open the downloaded file on your Android phone and tap Install.
+                </p>
+              </div>
+            )}
+
             {isIos ? (
-              <div className="mt-3 space-y-2 text-xs leading-relaxed text-zinc-300">
-                <p>1. Tap the <strong>Share</strong> button <Share className="inline h-3.5 w-3.5 text-orange-400" /> at the bottom of Safari.</p>
-                <p>2. Scroll down and tap <strong>Add to Home Screen</strong>.</p>
-                <p>3. Tap <strong>Add</strong> — WedSelect will appear on your home screen like a normal app.</p>
+              <div className="mt-4 space-y-2 text-xs leading-relaxed text-zinc-300">
+                <p>
+                  1. Tap the <strong>Share</strong> button{" "}
+                  <Share className="inline h-3.5 w-3.5 text-orange-400" /> at
+                  the bottom of Safari.
+                </p>
+                <p>
+                  2. Scroll down and tap <strong>Add to Home Screen</strong>.
+                </p>
+                <p>
+                  3. Tap <strong>Add</strong> — WedSelect will appear on your
+                  home screen.
+                </p>
               </div>
             ) : (
-              <div className="mt-3 space-y-2 text-xs leading-relaxed text-zinc-300">
-                <p>1. Open your browser menu (<strong>⋮</strong> in Chrome/Edge).</p>
-                <p>2. Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.</p>
-                <p>3. WedSelect will install directly on your phone.</p>
-              </div>
+              !APK_URL && (
+                <div className="mt-4 space-y-2 text-xs leading-relaxed text-zinc-300">
+                  <p>
+                    1. Open your browser menu (<strong>⋮</strong> in
+                    Chrome/Edge).
+                  </p>
+                  <p>
+                    2. Tap <strong>Install app</strong> or{" "}
+                    <strong>Add to Home screen</strong>.
+                  </p>
+                  <p>3. WedSelect will install directly on your phone.</p>
+                </div>
+              )
             )}
 
             <button
               onClick={() => setShowHelpModal(false)}
-              className="mt-5 w-full rounded-full bg-orange-600 py-2.5 text-xs font-semibold text-white"
+              className="mt-5 w-full rounded-full border border-white/15 py-2.5 text-xs font-semibold text-zinc-300 hover:bg-white/5"
             >
-              Got it
+              Close
             </button>
           </div>
         </div>
