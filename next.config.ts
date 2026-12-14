@@ -10,14 +10,6 @@ const nextConfig: NextConfig = {
     "pg",
     "@prisma/adapter-pg",
   ],
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
-    },
-  },
   async headers() {
     return [
       {
